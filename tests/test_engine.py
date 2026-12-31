@@ -6,7 +6,11 @@ class EngineTests(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory();self.env=patch.dict(os.environ,{'KUBEDRILL_HOME':self.tmp.name});self.env.start()
  def tearDown(self):self.env.stop();self.tmp.cleanup()
  def test_curriculum(self):
-  self.assertEqual(sum(s['points'] for s in e.scenarios()),100)
+  self.assertEqual(len(e.scenarios()),10)
+  for suffix in ('001','002'):
+   group=[s for s in e.scenarios() if s['id'].endswith(suffix)]
+   self.assertCountEqual([s['domain'] for s in group],e.WEIGHTS.keys())
+   self.assertEqual(sum(s['points'] for s in group),100)
   for s in e.scenarios():
    self.assertEqual(sum(c['points'] for c in s['checks']),s['points']);self.assertEqual(s['points'],e.WEIGHTS[s['domain']]);self.assertLess(e.grade(e.initial(s['id']))['earned'],s['points'])
  def test_all_reference_solutions(self):
@@ -14,7 +18,7 @@ class EngineTests(unittest.TestCase):
    with self.subTest(sc=sc['id']):
     s=e.initial(sc['id'])
     for cmd in sc['solution']:
-     if cmd.startswith('kubectl'):e.command(s,cmd)
+     if sc['id'].endswith('002') or cmd.startswith('kubectl'):e.command(s,cmd)
     for c in sc['checks']:
      if 'probe' in c:
       p=c['probe']
@@ -35,7 +39,7 @@ class EngineTests(unittest.TestCase):
  def test_persistence_and_duplicate(self):
   s=e.initial('CKA-TRB-001');e.save(s);s=e.load_state();r=e.submit(s);self.assertEqual(e.history(),[r]);self.assertTrue(e.load_state()['submitted']);self.assertRaises(e.DrillError,e.submit,e.load_state())
  def test_cli_mock(self):
-  self.assertEqual(cli.main(['mock']),0)
+  self.assertEqual(cli.main(['mock','--set','original']),0)
   for _ in range(5):self.assertEqual(cli.main(['submit']),0);self.assertEqual(cli.main(['mock-next']),0)
   self.assertEqual(len(e.history()),5);self.assertTrue(json.loads((e.home()/'mock.json').read_text())['finished'])
  def test_dashboard(self):

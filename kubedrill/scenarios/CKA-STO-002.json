@@ -1,0 +1,58 @@
+{
+  "id": "CKA-STO-002",
+  "title": "Provision and mount static storage",
+  "domain": "storage",
+  "difficulty": "intermediate",
+  "minutes": 12,
+  "points": 10,
+  "brief": "Work on the simulated host lab-10. Use namespace project-dune for namespaced objects.\nEdit the three starter files in /course/10. Apply them in the following order for this drill.\n1. pv.yaml \u2014 create archive-pv with 2Gi capacity, ReadWriteOnce and hostPath /srv/archive. Use no storage class.\n2. pvc.yaml \u2014 create archive-pvc requesting 2Gi and ReadWriteOnce. Use storageClassName: \"\" and bind to archive-pv.\n3. deploy.yaml \u2014 create a one-replica Deployment archive using httpd:2-alpine. Mount the claim read-write at /mnt/archive.\nKeep the supplied object names and labels. If you applied files out of order, reapply the three in sequence.",
+  "resources": [],
+  "checks": [
+    {
+      "points": 2,
+      "label": "Requested volume size, access mode, path and class",
+      "test": "archive_pv"
+    },
+    {
+      "points": 2,
+      "label": "Correct claim request and static volume selection",
+      "test": "archive_pvc"
+    },
+    {
+      "points": 2,
+      "label": "Claim and volume bind in the model",
+      "test": "archive_bound"
+    },
+    {
+      "points": 2,
+      "label": "Deployment image and claim mount match",
+      "test": "archive_mount"
+    },
+    {
+      "points": 2,
+      "label": "Successful applies in PV, PVC, Deployment order",
+      "test": "archive_order"
+    }
+  ],
+  "solution": [
+    "vi -c '%s/1Gi/2Gi/g' -c '%s#/srv/old#/srv/archive#g' -c wq pv.yaml",
+    "kubectl apply -f pv.yaml",
+    "vi -c '%s/1Gi/2Gi/g' -c wq pvc.yaml",
+    "kubectl apply -f pvc.yaml",
+    "kubectl -n project-dune get pvc",
+    "vim -c '%s#/mnt/old#/mnt/archive#g' -c wq deploy.yaml",
+    "kubectl apply -f deploy.yaml"
+  ],
+  "hint": "The claim chooses a volume. The Deployment volume references the claim, and the container mount references the volume name.",
+  "live": false,
+  "files": {
+    "pv.yaml": "{\n  \"apiVersion\": \"v1\",\n  \"kind\": \"PersistentVolume\",\n  \"metadata\": {\n    \"name\": \"archive-pv\"\n  },\n  \"spec\": {\n    \"capacity\": {\n      \"storage\": \"1Gi\"\n    },\n    \"accessModes\": [\n      \"ReadWriteOnce\"\n    ],\n    \"hostPath\": {\n      \"path\": \"/srv/old\"\n    }\n  }\n}\n",
+    "pvc.yaml": "{\n  \"apiVersion\": \"v1\",\n  \"kind\": \"PersistentVolumeClaim\",\n  \"metadata\": {\n    \"name\": \"archive-pvc\",\n    \"namespace\": \"project-dune\"\n  },\n  \"spec\": {\n    \"accessModes\": [\n      \"ReadWriteOnce\"\n    ],\n    \"resources\": {\n      \"requests\": {\n        \"storage\": \"1Gi\"\n      }\n    },\n    \"storageClassName\": \"\",\n    \"volumeName\": \"archive-pv\"\n  }\n}\n",
+    "deploy.yaml": "{\n  \"apiVersion\": \"apps/v1\",\n  \"kind\": \"Deployment\",\n  \"metadata\": {\n    \"name\": \"archive\",\n    \"namespace\": \"project-dune\"\n  },\n  \"spec\": {\n    \"replicas\": 1,\n    \"selector\": {\n      \"matchLabels\": {\n        \"app\": \"archive\"\n      }\n    },\n    \"template\": {\n      \"metadata\": {\n        \"labels\": {\n          \"app\": \"archive\"\n        }\n      },\n      \"spec\": {\n        \"containers\": [\n          {\n            \"name\": \"web\",\n            \"image\": \"httpd:2-alpine\",\n            \"volumeMounts\": [\n              {\n                \"name\": \"data\",\n                \"mountPath\": \"/mnt/old\"\n              }\n            ]\n          }\n        ],\n        \"volumes\": [\n          {\n            \"name\": \"data\",\n            \"persistentVolumeClaim\": {\n              \"claimName\": \"archive-pvc\"\n            }\n          }\n        ]\n      }\n    }\n  }\n}\n"
+  },
+  "order": [
+    "pv",
+    "pvc",
+    "deployment"
+  ]
+}

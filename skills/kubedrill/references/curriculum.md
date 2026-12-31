@@ -12,4 +12,4 @@ Snapshot checked 2026-12-14 against the published CKA domain list. Confirm curre
 
 Sources: https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/ and https://github.com/cncf/curriculum/tree/main/cka .
 
-The curated v0.1 drills sample only five objectives. Do not claim complete coverage or match exam tasks. All practice scores are internal.
+The ten offline drills sample five domains. Do not claim complete coverage or match exam tasks. All practice scores are internal.

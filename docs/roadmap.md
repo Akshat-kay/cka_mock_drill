@@ -3,6 +3,9 @@
 ## v0.1 preview
 Five original offline drills across all five domains, limited deterministic command simulation, partial credit, local progress, 51-minute mini mock, static dashboard, portable skill, optional local mentor, experimental kind lab and read-only MCP.
 
+## Offline expansion
+Ten questions across two sets, a normalized full mock, interim checks, a virtual editor, simulated tmux and ps, selected Helm operations and optional external-editor transfers.
+
 ## Next release
 Validate kind smoke workflow on actual Docker host; pin tested kind node and image digests. Add CNI-enforced cross-namespace live lab and automated negative HTTP checks. Add schema validation and extensible scenario catalog. Separate private solution files from task manifests, expand CLI syntax and implement strict timed mock behavior. Validate actual native agent discovery in supported hosts. Add accessibility and Windows smoke tests.
 

@@ -1,0 +1,173 @@
+{
+  "id": "CKA-WRK-002",
+  "title": "Reduce StatefulSet capacity",
+  "domain": "workloads",
+  "difficulty": "beginner",
+  "minutes": 5,
+  "points": 15,
+  "brief": "Work on the simulated host lab-09 in namespace project-cedar.\nThe journal team runs journal-0 and journal-1. Reduce capacity for a maintenance window.\n1. Identify the existing controller and reduce its desired replica count to one.\n2. Preserve the template, ordinal zero and the unrelated probe Pod.\n3. List all Pods in this namespace after scaling and verify that journal-1 is gone.",
+  "resources": [
+    {
+      "apiVersion": "apps/v1",
+      "kind": "StatefulSet",
+      "metadata": {
+        "name": "journal",
+        "namespace": "project-cedar",
+        "uid": "lab-journal"
+      },
+      "spec": {
+        "serviceName": "journal",
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app": "journal"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "journal"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "main",
+                "image": "nginx:1.27-alpine"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "journal-0",
+        "namespace": "project-cedar",
+        "labels": {
+          "app": "journal"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "StatefulSet",
+            "name": "journal",
+            "controller": true,
+            "uid": "lab-journal"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.9.10",
+        "qosClass": "BestEffort"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "journal-1",
+        "namespace": "project-cedar",
+        "labels": {
+          "app": "journal"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "kind": "StatefulSet",
+            "name": "journal",
+            "controller": true,
+            "uid": "lab-journal"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.9.11",
+        "qosClass": "BestEffort"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "probe",
+        "namespace": "project-cedar",
+        "labels": {
+          "app": "probe"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.9.20",
+        "qosClass": "BestEffort"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "points": 8,
+      "label": "StatefulSet desired replicas equal one",
+      "test": "sts_replicas"
+    },
+    {
+      "points": 4,
+      "label": "Original template, journal-0 and probe remain. No higher ordinal",
+      "test": "sts_pods"
+    },
+    {
+      "points": 3,
+      "label": "Pod list verified after the last scale",
+      "test": "sts_read"
+    }
+  ],
+  "solution": [
+    "kubectl -n project-cedar describe pod journal-1",
+    "kubectl -n project-cedar scale sts journal --replicas=1",
+    "kubectl -n project-cedar get pods"
+  ],
+  "hint": "Look at ownerReferences, then verify the remaining Pod names in the namespace.",
+  "live": false
+}

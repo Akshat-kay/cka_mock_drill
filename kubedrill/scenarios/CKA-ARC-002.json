@@ -1,0 +1,55 @@
+{
+  "id": "CKA-ARC-002",
+  "title": "Bootstrap a self-signed issuer with Helm",
+  "domain": "architecture",
+  "difficulty": "intermediate",
+  "minutes": 12,
+  "points": 25,
+  "brief": "Work on the simulated host lab-07. The namespace and release do not exist yet.\n1. Create namespace cert-manager. Register the chart repository jetstack at https://charts.jetstack.io.\n2. Install jetstack/cert-manager as release cert-manager there with crds.enabled=true.\n3. In /course/7/cluster-issuer.yaml, set spec.selfSigned.crlDistributionPoints to the single URL https://pki.example.org/lab.crl.\n4. Apply the file to create ClusterIssuer lab-root after CRDs are available. No real certificate is needed.",
+  "resources": [],
+  "checks": [
+    {
+      "points": 4,
+      "label": "Namespace and Jetstack repository exist",
+      "test": "helm_setup"
+    },
+    {
+      "points": 6,
+      "label": "Named chart release installed in cert-manager",
+      "test": "helm_release"
+    },
+    {
+      "points": 5,
+      "label": "Release enables custom resource definitions",
+      "test": "helm_crds"
+    },
+    {
+      "points": 4,
+      "label": "Issuer file contains the requested distribution point",
+      "test": "issuer_file"
+    },
+    {
+      "points": 6,
+      "label": "Matching ClusterIssuer applied after CRD installation",
+      "test": "issuer_live"
+    }
+  ],
+  "solution": [
+    "kubectl create namespace cert-manager",
+    "helm repo add jetstack https://charts.jetstack.io",
+    "helm install cert-manager jetstack/cert-manager -n cert-manager --set crds.enabled=true",
+    "vi -c '%s#http://old.invalid/list#https://pki.example.org/lab.crl#g' -c wq cluster-issuer.yaml",
+    "kubectl apply -f cluster-issuer.yaml",
+    "kubectl get clusterissuer lab-root -o yaml"
+  ],
+  "hint": "Inspect helm list -A and helm get values. A saved manifest and an applied object are separate.",
+  "live": false,
+  "files": {
+    "cluster-issuer.yaml": "{\n  \"apiVersion\": \"cert-manager.io/v1\",\n  \"kind\": \"ClusterIssuer\",\n  \"metadata\": {\n    \"name\": \"lab-root\"\n  },\n  \"spec\": {\n    \"selfSigned\": {\n      \"crlDistributionPoints\": [\n        \"http://old.invalid/list\"\n      ]\n    }\n  }\n}\n"
+  },
+  "order": [
+    "namespace",
+    "release",
+    "issuer"
+  ]
+}

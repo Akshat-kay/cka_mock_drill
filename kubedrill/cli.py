@@ -1,28 +1,158 @@
 """Command-line interface; core operation needs only Python."""
-import argparse, html, json, pathlib, sys, urllib.request, random
+import argparse, html, json, pathlib, sys, urllib.request, shlex
 from . import __version__, engine as e
 
 def show_report(r):
  print(f"{r['id']} [{r['backend']}] {r['earned']}/{r['possible']}")
  for c in r['checks']:print(f"  {c['result']:10} {c['earned']}/{c['possible']} {c['label']}")
+ if r.get('order'):print(r['order'])
  if 'elapsed_seconds' in r:print(f"Elapsed: {r['elapsed_seconds']}s | Hints: {r['hints']}")
-def start(id,replace=False):
+def start(id,replace=False,*,advance=False):
+ if not advance and (e.home()/'mock.json').exists() and not json.loads((e.home()/'mock.json').read_text())['finished']:
+  raise e.DrillError('Mock active. Use shell to resume or mock-next after submitting.')
  if (e.home()/'session.json').exists() and not e.load_state()['submitted'] and not replace:raise e.DrillError('Active session; submit it or explicitly use --replace')
  s=e.initial(id);e.save(s);return s
+HELP = """Offline commands | everything stays in this question
+  brief, hint, check, submit, exit    exit saves progress, submit locks the attempt
+  pwd, ls, cat FILE, echo TEXT > FILE, echo TEXT >> FILE
+  vi FILE or vim FILE               line mode, :%s/old/new/g, :wq or :q!
+  tmux new -s lab, tmux split-window -h, tmux list-panes
+  tmux select-pane -t 0, tmux detach, tmux ls, tmux attach -t lab, ps aux
+  k get pods -A, k describe KIND NAME -n NS, k get KIND NAME -n NS -o yaml > file.yaml
+  k apply -f FILE, k patch, k scale, k exec, k auth can-i
+  Q7: helm repo add/list/update, install, upgrade, list -A, status, get values
+Use the VS Code terminal outside this prompt for python -m kubedrill commands."""
+
+def preview(s):
+    if s['submitted']:
+        print('Final report | already submitted')
+        show_report(s['report'])
+        return
+    r = e.grade(s)
+    print('Practice check | still open')
+    show_report(r)
+    if any(row['result']=='unverified' for row in r['checks']):
+        print('Order pending | repeat the requested verification after the latest change.')
+    elif not r.get('order'):
+        if any('probe' in c or c.get('test')=='sts_read' for c in e.scenario(s['id'])['checks']):
+            print('Verification order OK' if all(c['result']=='pass' for c in r['checks'])
+                  else 'Order | repair first, then verify the latest state.')
+        else:
+            print('Order | independent steps, any sequence is valid.')
+    if r['earned'] == r['possible']:
+        print('All checks passed. Type submit when ready.')
+    else:
+        print('Keep working and type check again. Only submit records a score.')
+
 def shell():
- print(e.brief(e.load_state()));print('Local simulator. Type submit, hint, brief, or exit. No host shell execution.')
- while True:
-  try:line=input('kubedrill> ').strip()
-  except (EOFError,KeyboardInterrupt):print();return
-  if line=='exit':return
-  if not line:continue
-  try:
-   s=e.load_state()
-   if line=='submit':show_report(e.submit(s));return
-   if line=='hint':s['hints']+=1;e.save(s);print(e.scenario(s['id'])['hint']);continue
-   if line=='brief':print(e.brief(s));continue
-   print(e.command(s,line));e.save(s)
-  except (e.DrillError,ValueError,KeyError,TypeError) as err:print('error:',err)
+    state = e.load_state()
+    if state['submitted']:
+        preview(state)
+        print('Use solution, mock-next or open NUMBER from your terminal.')
+        return
+    print(e.brief(state))
+    print('Type help for tools, brief for the question or exit to pause.')
+    while True:
+        try:
+            s = e.load_state()
+            name = s.get('active')
+            pane = f" {name}:{s['panes'][name]['index']}" if name else ''
+            line = input(f"kubedrill Q{e.number(s['id']):02}{pane}> ").strip()
+            if line == 'exit':
+                return
+            if not line:
+                continue
+            if line == 'submit':
+                show_report(e.submit(s))
+                return
+            if line == 'check':
+                preview(s)
+                continue
+            if line == 'brief':
+                print(e.brief(s))
+                continue
+            if line == 'help':
+                print(HELP)
+                continue
+            if line == 'hint':
+                s['hints'] += 1
+                result = e.scenario(s['id'])['hint']
+            else:
+                tokens = shlex.split(line)
+                if tokens and tokens[0] in ('vi','vim') and '-c' not in tokens:
+                    if 'root' not in s:
+                        e.workspace.setup(s,e.scenario(s['id']),e.number(s['id']))
+                    result = e.workspace.edit(s,tokens[1:],ask=input)
+                else:
+                    result = e.command(s,line)
+            e.save(s)
+            if result:
+                print(result)
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        except (e.DrillError,ValueError,KeyError,TypeError) as err:
+            print('error:',err)
+
+
+def transfer(action, name):
+    # The caller chooses redirection in their own terminal. No host paths are opened here.
+    s = e.load_state()
+    if 'root' not in s:
+        e.workspace.setup(s,e.scenario(s['id']),e.number(s['id']))
+    if action == 'export':
+        sys.stdout.write(e.workspace.read(s, name))
+        return
+    if s['submitted']:
+        raise e.DrillError('Session submitted. Import is disabled.')
+    if sys.stdin.isatty():
+        raise e.DrillError('Redirect a local file into import with < FILENAME')
+    text = sys.stdin.read(e.workspace.MAX_FILE + 1)
+    e.workspace.write(s, name, text)
+    e.save(s)
+    print('Saved in the virtual workspace. Use apply for a manifest.')
+
+
+def mock_results(mock):
+    reports = list(mock['reports'])
+    if not mock['finished'] and (e.home()/'session.json').exists():
+        active = e.load_state()
+        if active['submitted'] and active['id']==mock['ids'][mock['index']]:
+            reports.append(active['report'])
+    raw = sum(r['earned'] for r in reports)
+    maximum = sum(e.scenario(id)['points'] for id in mock['ids'])
+    return dict(finished=mock['finished'],earned=round(100*raw/maximum,2),possible=100,
+                raw_earned=raw,raw_possible=maximum,reports=reports)
+
+
+def start_mock(group):
+    catalog = [sc for sc in e.scenarios() if group=='all' or
+               sc['id'].endswith('001' if group=='original' else '002')]
+    ids = [sc['id'] for sc in catalog]
+    state = start(ids[0])
+    e.write_json(e.home()/'mock.json',dict(ids=ids,index=0,reports=[],finished=False))
+    minutes = sum(sc['minutes'] for sc in catalog)
+    print(f'Mock | {len(ids)} tasks | {minutes} minutes | score scaled to 100')
+    print('Run shell, submit, then mock-next. Repeat through the last task.')
+    print(e.brief(state))
+
+
+def advance_mock():
+    m = json.loads((e.home()/'mock.json').read_text())
+    if m['finished']:
+        raise e.DrillError('Mock finished')
+    s = e.load_state()
+    if not s['submitted'] or s['id'] != m['ids'][m['index']]:
+        raise e.DrillError('Submit current mock task first')
+    m['reports'].append(s['report'])
+    m['index'] += 1
+    m['finished'] = m['index'] == len(m['ids'])
+    if m['finished']:
+        print("Mock complete |", mock_results(m)['earned'], "/ 100")
+    else:
+        print(e.brief(start(m['ids'][m['index']],advance=True)))
+    e.write_json(e.home()/'mock.json',m)
+
 def dashboard(path):
  h=e.history();rows=''.join(f'<tr><td>{html.escape(str(r["id"]))}</td><td>{html.escape(str(r["backend"]))}</td><td>{r["earned"]}/{r["possible"]}</td></tr>' for r in h)
  bars=''
@@ -33,7 +163,10 @@ def dashboard(path):
 
 def recommend():
  h=e.history();avg={d:sum(r['earned'] for r in h if r['domain']==d)/sum(r['possible'] for r in h if r['domain']==d) for d in e.WEIGHTS if any(r['domain']==d for r in h)}
- d=min(e.WEIGHTS,key=lambda d:(avg.get(d,-1),-e.WEIGHTS[d]));return next(s['id'] for s in e.scenarios() if s['domain']==d)
+ catalog=e.scenarios()
+ seen={r['id'] for r in h}
+ remaining=[s for s in catalog if s['id'] not in seen]
+ return min(remaining or catalog,key=lambda s:(avg.get(s['domain'],-1),-e.WEIGHTS[s['domain']],sum(r['id']==s['id'] for r in h)))['id']
 def mentor(model,question):
  # fixed loopback, no proxy, no redirects; user installs and selects local model.
  class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -50,7 +183,12 @@ def main(argv=None):
  ls=sub.add_parser('list');ls.add_argument('--domain',choices=e.WEIGHTS);ls.add_argument('--difficulty',choices=['beginner','intermediate','advanced'])
  st=sub.add_parser('start');st.add_argument('id',nargs='?',default='CKA-TRB-001');st.add_argument('--replace',action='store_true');st.add_argument('--incident',action='store_true')
  cmd=sub.add_parser('run');cmd.add_argument('command',nargs=argparse.REMAINDER)
- for c in ['shell','brief','hint','submit','solution','progress','recommend','mock','mock-next','mock-results','live-grade','mcp']:sub.add_parser(c)
+ for action in ('export','import'):
+  io_cmd=sub.add_parser(action,help='Copy a virtual file to stdout or from stdin')
+  io_cmd.add_argument('file')
+ op=sub.add_parser('open',help='Start or resume a question and enter the simulator');op.add_argument('id');op.add_argument('--replace',action='store_true')
+ mo=sub.add_parser('mock');mo.add_argument('--set',dest='group',choices=['all','original','new'],default='all')
+ for c in ['shell','brief','hint','check','submit','solution','progress','recommend','mock-next','mock-results','live-grade','mcp']:sub.add_parser(c)
  da=sub.add_parser('dashboard');da.add_argument('--output',default='kubedrill-progress.html')
  me=sub.add_parser('mentor');me.add_argument('--model',required=True);me.add_argument('question')
  lv=sub.add_parser('live-start');lv.add_argument('id',default='CKA-TRB-001',nargs='?');lv.add_argument('--confirm-disposable',action='store_true')
@@ -58,17 +196,26 @@ def main(argv=None):
  a=p.parse_args(argv)
  try:
   if a.action=='list':
-   for s in e.scenarios():
-    if (not a.domain or s['domain']==a.domain) and (not a.difficulty or s['difficulty']==a.difficulty):print(f"{s['id']:12} {s['difficulty']:13} {s['domain']:16} {s['title']}")
+   for num,s in enumerate(e.scenarios(),1):
+    if (not a.domain or s['domain']==a.domain) and (not a.difficulty or s['difficulty']==a.difficulty):print(f"{num:2}  {s['id']:12} {s['difficulty']:13} {s['domain']:16} {s['title']}")
   elif a.action=='start':
    if a.incident:print('Incident drill: minimize changes, preserve identity, verify recovery before closing the incident.')
    print(e.brief(start(a.id,a.replace)))
+  elif a.action in ('export','import'):transfer(a.action,a.file)
+  elif a.action=='open':
+   question=e.resolve(a.id)
+   current=e.load_state() if (e.home()/'session.json').exists() else None
+   if not current or current['submitted'] or current['id']!=question or a.replace:start(question,a.replace)
+   shell()
+  elif a.action=='check':preview(e.load_state())
   elif a.action=='shell':shell()
   elif a.action=='run':
-   s=e.load_state();line=' '.join(a.command) if len(a.command)==1 else __import__('shlex').join(a.command);print(e.command(s,line));e.save(s)
+   s=e.load_state();line=' '.join(a.command) if len(a.command)==1 else shlex.join(a.command);print(e.command(s,line));e.save(s)
   elif a.action=='brief':print(e.brief(e.load_state()))
   elif a.action=='hint':
-   s=e.load_state();s['hints']+=1;e.save(s);print(e.scenario(s['id'])['hint'])
+   s=e.load_state()
+   if s['submitted']:raise e.DrillError('Already submitted. Use solution instead.')
+   s['hints']+=1;e.save(s);print(e.scenario(s['id'])['hint'])
   elif a.action=='submit':show_report(e.submit(e.load_state()))
   elif a.action=='solution':
    s=e.load_state()
@@ -80,20 +227,9 @@ def main(argv=None):
   elif a.action=='mentor':
    # Explicitly independent of examiner session; never sends cluster or history.
    print(mentor(a.model,a.question))
-  elif a.action=='mock':
-   if (e.home()/'mock.json').exists() and not json.loads((e.home()/'mock.json').read_text())['finished']:raise e.DrillError('Mock already active')
-   ids=[s['id'] for s in sorted(e.scenarios(),key=lambda s:-e.WEIGHTS[s['domain']])];s=start(ids[0]);e.write_json(e.home()/'mock.json',{'ids':ids,'index':0,'reports':[],'finished':False});print('Mini mock: 5 tasks, 51 minutes, 100 practice points; submit then mock-next.');print(e.brief(s))
-  elif a.action in ('mock-next','mock-results'):
-   m=json.loads((e.home()/'mock.json').read_text())
-   if a.action=='mock-results':print(json.dumps({'finished':m['finished'],'earned':sum(r['earned'] for r in m['reports']),'possible':100,'reports':m['reports']},indent=2))
-   else:
-    if m['finished']:raise e.DrillError('Mock finished')
-    s=e.load_state()
-    if not s['submitted'] or s['id']!=m['ids'][m['index']]:raise e.DrillError('Submit current mock task first')
-    m['reports'].append(s['report']);m['index']+=1;m['finished']=m['index']==len(m['ids'])
-    if not m['finished']:print(e.brief(start(m['ids'][m['index']])))
-    else:print('Mini mock complete:',sum(r['earned'] for r in m['reports']),'/100')
-    e.write_json(e.home()/'mock.json',m)
+  elif a.action=='mock':start_mock(a.group)
+  elif a.action=='mock-next':advance_mock()
+  elif a.action=='mock-results':print(json.dumps(mock_results(json.loads((e.home()/'mock.json').read_text())),indent=2))
   elif a.action.startswith('live-'):
    from . import live
    if a.action=='live-start':
