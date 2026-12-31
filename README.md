@@ -4,7 +4,7 @@
 
 KubeDrill is a local-first, independent practice assistant for the Certified Kubernetes Administrator (CKA) exam. It combines a deterministic offline practice terminal, original scenario-as-code exercises, partial-credit assessment, and an optional portable AI mentor. You do not need ChatGPT Plus, an AI account, an API key, or a GPU to use the core.
 
-> **v0.1.0 preview:** Five curated simulated drills, one experimental live kind lab, and a small read-only MCP interface. No affiliation with CNCF or the Linux Foundation. No exam dumps or actual exam questions. This is a supplementary trainer, not a complete CKA curriculum or a pass guarantee.
+> **Practice preview** · Ten curated simulated drills, one experimental live kind lab, and a small read-only MCP interface. No affiliation with CNCF or the Linux Foundation. No exam dumps or actual exam questions. This is a supplementary trainer, not a complete CKA curriculum or a pass guarantee.
 
 ## Quick start (free, offline, no pip install)
 
@@ -12,9 +12,10 @@ Requires Python 3.10+ and a copy of this repository. Open a terminal at the repo
 
 ```sh
 python -m kubedrill list
-python -m kubedrill start CKA-TRB-001
-python -m kubedrill shell
+python -m kubedrill open 1
 ```
+
+For a full walkthrough, see [Open a question, edit files, check progress and submit](docs/practice.md). Run `python -m kubedrill open 7` for the Helm drill once your current attempt is complete.
 
 Inside the simulated prompt, enter actual-looking kubectl commands. For example:
 
@@ -24,7 +25,7 @@ kubedrill> kubectl -n payments describe svc checkout
 kubedrill> kubectl -n payments exec probe -- wget -T 5 -O- http://checkout.payments.svc.cluster.local:8080
 ```
 
-Investigate, patch, verify, then type `submit`. The simulator is intentionally bounded; it is not a shell or Kubernetes implementation. It cannot reach any real cluster. `describe` returns structured JSON rather than kubectl's exact formatting; `-o yaml` returns JSON (valid YAML 1.2). Shell operators, pipelines, `edit`, arbitrary apply, SSH, and node-level commands are not modeled. Unsupported commands are rejected, not fabricated. See [supported syntax](docs/usage.md).
+Investigate, edit, verify, and type `check` as often as needed. Type `submit` to lock the attempt and record its final score. Use `exit` to pause and `python -m kubedrill shell` to resume. The simulator is intentionally bounded; it is not a shell or Kubernetes implementation. It cannot reach any real cluster. `describe` returns structured JSON rather than kubectl's exact formatting; `-o yaml` returns JSON (valid YAML 1.2). The virtual workspace supports `vi` and `vim` in line mode, file redirection, selected `kubectl apply -f` operations, simulated tmux panes, ps and a Helm exercise. Pipelines, SSH, arbitrary shell execution and unrestricted apply are unavailable. Unsupported commands are rejected, not fabricated. See [supported syntax](docs/usage.md).
 
 ```sh
 python -m kubedrill solution         # after submission
@@ -46,19 +47,24 @@ Optional installation (may require build dependencies on first install): `python
 | CKA-NET-001 | Services & networking | Advanced | 15 | 20 | Simulated |
 | CKA-WRK-001 | Workloads & scheduling | Beginner | 8 | 15 | Simulated |
 | CKA-STO-001 | Storage | Intermediate | 8 | 10 | Simulated |
+| CKA-TRB-002 | Troubleshooting / QoS | Beginner | 6 | 30 | Simulated |
+| CKA-ARC-002 | Architecture / Helm | Intermediate | 12 | 25 | Simulated |
+| CKA-NET-002 | Networking / egress | Advanced | 13 | 20 | Simulated |
+| CKA-WRK-002 | Workloads / StatefulSet | Beginner | 5 | 15 | Simulated |
+| CKA-STO-002 | Storage / static mount | Intermediate | 12 | 10 | Simulated |
 
-The point split follows the published [CKA curriculum](https://github.com/cncf/curriculum/tree/main/cka) (30/25/20/15/10). These five drills sample the domains; they do not cover every objective. Check the [official CKA page](https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/) before your exam. KubeDrill does not assume an exam Kubernetes minor version.
+The point split follows the published [CKA curriculum](https://github.com/cncf/curriculum/tree/main/cka) (30/25/20/15/10). These ten drills sample the domains. Some objectives are outside their scope. Check the [official CKA page](https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/) before your exam. KubeDrill does not assume an exam Kubernetes minor version.
 
 ### Mini mock and incident practice
 
 ```sh
-python -m kubedrill mock             # 5 tasks, 51 suggested minutes, 100 points
+python -m kubedrill mock             # all 10 tasks, 99 suggested minutes, scaled to 100
 python -m kubedrill shell            # complete one task and submit
 python -m kubedrill mock-next        # repeat shell + mock-next until complete
 python -m kubedrill mock-results
 ```
 
-The mini mock is a practice sequence, not a full 120-minute simulation. It records elapsed time but does not enforce a countdown, and feedback is available after each task. `start CKA-NET-001 --incident` adds an incident-response framing to the same drill; it is not a separate incident engine. `recommend` chooses an unattempted or weakest domain using local scores; it does not yet generate new executable drills.
+Use `mock --set original` for the first five or `mock --set new` for the second five. A half has 100 raw points. A full mock has 200 raw points and reports a normalized score out of 100. It records elapsed time but does not enforce a countdown, and feedback is available after each task. `start CKA-NET-001 --incident` adds an incident-response framing to the same drill; it is not a separate incident engine. `recommend` chooses an unattempted or weakest domain using local scores; it does not yet generate new executable drills.
 
 ## Real Kubernetes (optional, experimental)
 
@@ -104,7 +110,7 @@ No model controls the grader. Curated scenario initial state and assessment rule
 
 ## Contribute
 
-Run `python -m unittest discover -s tests -v`. Add an original CKA-aligned scenario and deterministic assessment checks; read [CONTRIBUTING.md](CONTRIBUTING.md). The initial loader supports only the existing modeled resources and evaluator types; adding a new failure mechanism may require extending the engine and tests. Never submit actual exam material, employer data, secrets, or destructive production commands.
+Run `python -m unittest discover -s tests -v`. Add an original CKA-aligned scenario and deterministic assessment checks; read [CONTRIBUTING.md](CONTRIBUTING.md). New failure mechanisms may require extending the engine and tests. Never submit actual exam material, employer data, secrets, or destructive production commands.
 
 Apache-2.0. See [LICENSE](LICENSE) and [SECURITY.md](SECURITY.md). This project was developed with AI assistance; maintainers are responsible for reviewing and testing changes before release.
 

@@ -1,0 +1,206 @@
+{
+  "id": "CKA-TRB-002",
+  "title": "Identify BestEffort Pods",
+  "domain": "troubleshooting",
+  "difficulty": "beginner",
+  "minutes": 6,
+  "points": 30,
+  "brief": "Work on the simulated host lab-06 in namespace project-lime.\nA node is under memory pressure. The team needs an inventory of Pods without CPU or memory guarantees.\n1. Inspect all Pods in this namespace and identify those in the BestEffort QoS class.\n2. Write only their names, one per line, to /course/6/pods-first.txt. Any order is fine.\n3. Keep the Pods unchanged. This exercise classifies QoS. Priority and actual usage also affect eviction.",
+  "resources": [
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "api",
+        "namespace": "project-lime",
+        "labels": {
+          "app": "api"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.6.10",
+        "qosClass": "Burstable"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "exporter",
+        "namespace": "project-lime",
+        "labels": {
+          "app": "exporter"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.6.11",
+        "qosClass": "BestEffort"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "ledger",
+        "namespace": "project-lime",
+        "labels": {
+          "app": "ledger"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "limits": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.6.12",
+        "qosClass": "Guaranteed"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "worker",
+        "namespace": "project-lime",
+        "labels": {
+          "app": "worker"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.6.13",
+        "qosClass": "Burstable"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "sweeper",
+        "namespace": "project-lime",
+        "labels": {
+          "app": "sweeper"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.6.14",
+        "qosClass": "BestEffort"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "points": 10,
+      "label": "All BestEffort names are present",
+      "test": "qos_names"
+    },
+    {
+      "points": 10,
+      "label": "Only BestEffort Pods in the requested namespace",
+      "test": "qos_only"
+    },
+    {
+      "points": 10,
+      "label": "Nonempty output with one unique name per line",
+      "test": "qos_lines"
+    }
+  ],
+  "solution": [
+    "kubectl -n project-lime get pods -o json",
+    "echo exporter > /course/6/pods-first.txt",
+    "echo sweeper >> /course/6/pods-first.txt",
+    "cat /course/6/pods-first.txt"
+  ],
+  "hint": "Compare status.qosClass with container resource requests and limits. Use vi or echo in the virtual work folder.",
+  "live": false,
+  "files": {
+    "pods-first.txt": ""
+  }
+}

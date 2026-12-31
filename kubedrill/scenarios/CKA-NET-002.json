@@ -1,0 +1,185 @@
+{
+  "id": "CKA-NET-002",
+  "title": "Restrict backend egress",
+  "domain": "networking",
+  "difficulty": "advanced",
+  "minutes": 13,
+  "points": 20,
+  "brief": "Work on the simulated host lab-08 in namespace project-otter.\nAn API Pod must reach two databases and nothing else. All four HTTP listeners are already running.\n1. Create NetworkPolicy isolate-api using /course/8/egress.yaml. Restrict only egress for Pods with app=api.\n2. Allow only TCP 1111 to app=db-a and TCP 2222 to app=db-b in this namespace. Use app labels.\n3. From api-0, use curl or wget against each Pod IP. Both databases must respond. vault-0 on TCP 3333 must time out.\nRun the three tests after your last policy change. Preserve all Pods.",
+  "resources": [
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "api-0",
+        "namespace": "project-otter",
+        "labels": {
+          "app": "api"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 80
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.8.10",
+        "qosClass": "BestEffort"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "db-a-0",
+        "namespace": "project-otter",
+        "labels": {
+          "app": "db-a"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 1111
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.8.11",
+        "qosClass": "BestEffort"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "db-b-0",
+        "namespace": "project-otter",
+        "labels": {
+          "app": "db-b"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 2222
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.8.12",
+        "qosClass": "BestEffort"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "vault-0",
+        "namespace": "project-otter",
+        "labels": {
+          "app": "vault"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "main",
+            "image": "nginx:1.27-alpine",
+            "ports": [
+              {
+                "containerPort": 3333
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "podIP": "10.42.8.13",
+        "qosClass": "BestEffort"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "points": 4,
+      "label": "Only egress from app=api is selected",
+      "test": "egress_scope"
+    },
+    {
+      "points": 6,
+      "label": "Exactly the two requested same-namespace TCP pairs",
+      "test": "egress_rules"
+    },
+    {
+      "points": 3,
+      "label": "Verify db-a from api-0",
+      "probe": {
+        "namespace": "project-otter",
+        "source": "api-0",
+        "target": "10.42.8.11",
+        "port": 1111,
+        "allowed": true
+      }
+    },
+    {
+      "points": 3,
+      "label": "Verify db-b from api-0",
+      "probe": {
+        "namespace": "project-otter",
+        "source": "api-0",
+        "target": "10.42.8.12",
+        "port": 2222,
+        "allowed": true
+      }
+    },
+    {
+      "points": 4,
+      "label": "Verify vault is denied from api-0",
+      "probe": {
+        "namespace": "project-otter",
+        "source": "api-0",
+        "target": "10.42.8.13",
+        "port": 3333,
+        "allowed": false
+      }
+    }
+  ],
+  "solution": [
+    "kubectl -n project-otter get pods -o wide --show-labels",
+    "vim -c '%s/replace-a/db-a/g' -c '%s/replace-b/db-b/g' -c wq egress.yaml",
+    "kubectl apply -f egress.yaml",
+    "kubectl -n project-otter exec api-0 -- curl --max-time 3 http://10.42.8.11:1111",
+    "kubectl -n project-otter exec api-0 -- curl --max-time 3 http://10.42.8.12:2222",
+    "kubectl -n project-otter exec api-0 -- curl --max-time 3 http://10.42.8.13:3333"
+  ],
+  "hint": "Compare the labels with each to entry. A single rule with both ports and both peers allows unwanted combinations.",
+  "live": false,
+  "files": {
+    "egress.yaml": "{\n  \"apiVersion\": \"networking.k8s.io/v1\",\n  \"kind\": \"NetworkPolicy\",\n  \"metadata\": {\n    \"name\": \"isolate-api\",\n    \"namespace\": \"project-otter\"\n  },\n  \"spec\": {\n    \"podSelector\": {\n      \"matchLabels\": {\n        \"app\": \"api\"\n      }\n    },\n    \"policyTypes\": [\n      \"Egress\"\n    ],\n    \"egress\": [\n      {\n        \"to\": [\n          {\n            \"podSelector\": {\n              \"matchLabels\": {\n                \"app\": \"replace-a\"\n              }\n            }\n          }\n        ],\n        \"ports\": [\n          {\n            \"protocol\": \"TCP\",\n            \"port\": 1111\n          }\n        ]\n      },\n      {\n        \"to\": [\n          {\n            \"podSelector\": {\n              \"matchLabels\": {\n                \"app\": \"replace-b\"\n              }\n            }\n          }\n        ],\n        \"ports\": [\n          {\n            \"protocol\": \"TCP\",\n            \"port\": 2222\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+  }
+}
